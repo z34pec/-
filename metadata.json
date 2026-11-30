@@ -1,0 +1,6 @@
+{
+  "name": "Патни Налози",
+  "description": "Веб апликација за креирање, зачувување, PDF преземање и печатење на патни налози за комерцијалисти.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
