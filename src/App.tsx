@@ -1,8 +1,13 @@
+/**
+ * Copyright © 2026 Петрика Јанеку (Petrika Janeku). Сите права се задржани согласно Законските акти.
+ * Забранета е неовластена дистрибуција, продажба или наплата на програмот.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Printer, RotateCcw, Save } from 'lucide-react';
 import { ComboboxInput } from './components/ComboboxInput.tsx';
 import { CompanySettingsView } from './components/CompanySettingsView.tsx';
 import { CompanySetupScreen } from './components/CompanySetupScreen.tsx';
+import { CopyrightFooter } from './components/CopyrightNotice.tsx';
 import { DirectoriesView } from './components/DirectoriesView.tsx';
 import { OrdersArchiveView } from './components/OrdersArchiveView.tsx';
 import { TravelOrderDocument, type PrintableOrderData } from './components/TravelOrderDocument.tsx';
@@ -563,6 +568,8 @@ export default function App() {
             />
           )}
         </main>
+
+        <CopyrightFooter />
       </div>
     </>
   );

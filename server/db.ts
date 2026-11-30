@@ -1,3 +1,7 @@
+/**
+ * Copyright © 2026 Петрика Јанеку (Petrika Janeku). Сите права се задржани согласно Законските акти.
+ * Секоја неовластена дистрибуција, продажба или наплата на програмот подлежи на Законските акти.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

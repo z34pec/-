@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Building2, ArrowRight } from 'lucide-react';
 import type { CompanySettings } from '../types.ts';
+import { CopyrightFooter } from './CopyrightNotice.tsx';
 
 interface CompanySetupScreenProps {
   onSaved: (settings: CompanySettings) => void;
@@ -163,6 +164,8 @@ export function CompanySetupScreen({ onSaved }: CompanySetupScreenProps) {
             </button>
           </div>
         </form>
+
+        <CopyrightFooter compact />
       </div>
     </div>
   );
