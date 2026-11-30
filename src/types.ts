@@ -44,6 +44,7 @@ export interface TravelOrder {
   vehicle_plate: string;
   destination_id: number | null;
   destination_name: string;
+  destinations: string[];
   travel_date: string;
   purpose: string;
   mileage_km: number | null;
@@ -61,7 +62,8 @@ export interface BootstrapData {
 
 export interface OrderDraft {
   salesperson_name: string;
-  destination_name: string;
+  destinations: string[];
+  pending_destination: string;
   travel_date: string;
   purpose: string;
   mileage_km: string;

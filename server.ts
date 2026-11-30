@@ -80,14 +80,30 @@ app.get('/api/orders', (_req: Request, res: Response) => {
 app.post('/api/orders', (req: Request, res: Response) => {
   const body = req.body ?? {};
   const salespersonName = cleanString(body.salesperson_name, 120);
-  const destinationName = cleanString(body.destination_name, 160);
   const travelDate = cleanString(body.travel_date, 20);
   const purpose = cleanString(body.purpose, 400);
   const vehiclePlate = cleanString(body.vehicle_plate, 32);
 
-  if (!salespersonName || !destinationName || !travelDate || !purpose || !vehiclePlate) {
+  let destinations: string[] = [];
+  if (Array.isArray(body.destinations)) {
+    destinations = body.destinations
+      .map((item: unknown) => cleanString(item, 120))
+      .filter(Boolean)
+      .slice(0, 20);
+  } else {
+    const singleDest = cleanString(body.destination_name, 200);
+    if (singleDest) {
+      destinations = singleDest
+        .split(/\s*(?:→|,)\s*/)
+        .map((s) => s.trim().slice(0, 120))
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+  }
+
+  if (!salespersonName || destinations.length === 0 || !travelDate || !purpose || !vehiclePlate) {
     res.status(400).json({
-      error: 'Сите задолжителни полиња (комерцијалист, место, датум, цел и регистерски број) мора да бидат пополнети.',
+      error: 'Сите задолжителни полиња (комерцијалист, барем едно место на патување, датум, цел и регистерски број) мора да бидат пополнети.',
     });
     return;
   }
@@ -110,7 +126,7 @@ app.post('/api/orders', (req: Request, res: Response) => {
   try {
     const order = createOrder({
       salesperson_name: salespersonName,
-      destination_name: destinationName,
+      destinations,
       travel_date: travelDate,
       purpose,
       mileage_km: mileageKm,

@@ -52,6 +52,27 @@ export interface TravelOrderRow {
   vehicle_plate: string;
   destination_id: number | null;
   destination_name: string;
+  destinations: string[];
+  travel_date: string;
+  purpose: string;
+  mileage_km: number | null;
+  created_at: string;
+}
+
+interface RawTravelOrderRow {
+  id: number;
+  order_number: string;
+  company_name: string;
+  company_address: string;
+  company_city: string;
+  tax_id: string;
+  responsible_person: string;
+  salesperson_id: number | null;
+  salesperson_name: string;
+  vehicle_id: number | null;
+  vehicle_plate: string;
+  destination_id: number | null;
+  destination_name: string;
   travel_date: string;
   purpose: string;
   mileage_km: number | null;
@@ -123,7 +144,20 @@ db.exec(`
     FOREIGN KEY (destination_id) REFERENCES destinations(id) ON DELETE SET NULL
   );
 
+  CREATE TABLE IF NOT EXISTS travel_order_destinations (
+    order_id INTEGER NOT NULL,
+    destination_id INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL,
+    PRIMARY KEY (order_id, destination_id, sort_order),
+    FOREIGN KEY (order_id) REFERENCES travel_orders(id) ON DELETE CASCADE,
+    FOREIGN KEY (destination_id) REFERENCES destinations(id) ON DELETE CASCADE
+  );
+
   CREATE INDEX IF NOT EXISTS idx_travel_orders_date ON travel_orders(travel_date DESC, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_order_dest_order ON travel_order_destinations(order_id, sort_order);
+
+  INSERT OR IGNORE INTO travel_order_destinations (order_id, destination_id, sort_order)
+  SELECT id, destination_id, 0 FROM travel_orders WHERE destination_id IS NOT NULL;
 `);
 
 const ensureSettingsStmt = db.prepare(`
@@ -285,9 +319,9 @@ export function listDestinations(): DestinationRow[] {
   return db
     .prepare(
       `SELECT d.id, d.name, d.created_at,
-              COUNT(o.id) AS order_count
+              COUNT(DISTINCT tod.order_id) AS order_count
        FROM destinations d
-       LEFT JOIN travel_orders o ON o.destination_id = d.id
+       LEFT JOIN travel_order_destinations tod ON tod.destination_id = d.id
        GROUP BY d.id
        ORDER BY d.name COLLATE NOCASE ASC`
     )
@@ -343,8 +377,45 @@ export function getNextOrderNumber(year = new Date().getFullYear()): string {
   return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
 }
 
+function hydrateOrders(rows: RawTravelOrderRow[]): TravelOrderRow[] {
+  if (rows.length === 0) return [];
+
+  const destRows = db
+    .prepare(
+      `SELECT tod.order_id, d.name
+       FROM travel_order_destinations tod
+       JOIN destinations d ON d.id = tod.destination_id
+       ORDER BY tod.order_id DESC, tod.sort_order ASC`
+    )
+    .all() as unknown as Array<{ order_id: number; name: string }>;
+
+  const map = new Map<number, string[]>();
+  for (const dr of destRows) {
+    const list = map.get(dr.order_id);
+    if (list) {
+      list.push(dr.name);
+    } else {
+      map.set(dr.order_id, [dr.name]);
+    }
+  }
+
+  return rows.map((row) => {
+    const linked = map.get(row.id);
+    const fallback = row.destination_name
+      .split(/\s*(?:→|—|,)\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const destinations = linked && linked.length > 0 ? linked : fallback;
+
+    return {
+      ...row,
+      destinations,
+    };
+  });
+}
+
 export function listOrders(): TravelOrderRow[] {
-  return db
+  const rows = db
     .prepare(
       `SELECT id, order_number, company_name, company_address, company_city, tax_id, responsible_person,
               salesperson_id, salesperson_name, vehicle_id, vehicle_plate, destination_id, destination_name,
@@ -352,12 +423,14 @@ export function listOrders(): TravelOrderRow[] {
        FROM travel_orders
        ORDER BY id DESC`
     )
-    .all() as unknown as TravelOrderRow[];
+    .all() as unknown as RawTravelOrderRow[];
+
+  return hydrateOrders(rows);
 }
 
 export function createOrder(input: {
   salesperson_name: string;
-  destination_name: string;
+  destinations: string[];
   travel_date: string;
   purpose: string;
   mileage_km: number | null;
@@ -368,11 +441,28 @@ export function createOrder(input: {
     throw new Error('COMPANY_NOT_CONFIGURED');
   }
 
+  const uniqueDestinations: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of input.destinations) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueDestinations.push(trimmed);
+    }
+  }
+
+  if (uniqueDestinations.length === 0) {
+    throw new Error('NO_DESTINATIONS');
+  }
+
   db.exec('BEGIN IMMEDIATE');
   try {
     const sp = upsertSalesperson(input.salesperson_name);
     const vh = upsertVehicle(input.vehicle_plate);
-    const dest = upsertDestination(input.destination_name);
+    const destRecords = uniqueDestinations.map((name) => upsertDestination(name));
+    const formattedDestination = destRecords.map((d) => d.name).join(' → ');
 
     const parsedYear = Number.parseInt(input.travel_date.slice(0, 4), 10);
     const year = Number.isFinite(parsedYear) ? parsedYear : new Date().getFullYear();
@@ -398,13 +488,21 @@ export function createOrder(input: {
         sp.full_name,
         vh.id,
         vh.plate_number,
-        dest.id,
-        dest.name,
+        destRecords[0].id,
+        formattedDestination,
         input.travel_date,
         input.purpose.trim(),
         input.mileage_km,
         now
       );
+
+    const orderId = Number(info.lastInsertRowid);
+    const insertDestStmt = db.prepare(
+      `INSERT INTO travel_order_destinations (order_id, destination_id, sort_order) VALUES (?, ?, ?)`
+    );
+    destRecords.forEach((d, idx) => {
+      insertDestStmt.run(orderId, d.id, idx);
+    });
 
     db.exec('COMMIT');
 
@@ -415,9 +513,12 @@ export function createOrder(input: {
                 travel_date, purpose, mileage_km, created_at
          FROM travel_orders WHERE id = ?`
       )
-      .get(Number(info.lastInsertRowid)) as unknown as TravelOrderRow;
+      .get(orderId) as unknown as RawTravelOrderRow;
 
-    return created;
+    return {
+      ...created,
+      destinations: destRecords.map((d) => d.name),
+    };
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

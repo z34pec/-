@@ -96,11 +96,11 @@ export const TravelOrderDocument = forwardRef<HTMLDivElement, TravelOrderDocumen
 
             <div className="grid grid-cols-[220px_1fr] border-b border-slate-200">
               <div className="bg-slate-50 px-4 py-3.5 text-xs font-semibold text-slate-700 border-r border-slate-200 flex items-center">
-                Место на патување
+                {data.destination_name.includes('→') ? 'Места на патување' : 'Место на патување'}
               </div>
-              <div className="px-4 py-3.5 text-sm font-medium text-slate-950 flex items-center">
+              <div className="px-4 py-3.5 text-sm font-medium text-slate-950 leading-relaxed flex items-center">
                 {data.destination_name.trim() || (
-                  <span className="text-slate-400 font-normal">Дестинација / град</span>
+                  <span className="text-slate-400 font-normal">Дестинација / градови</span>
                 )}
               </div>
             </div>

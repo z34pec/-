@@ -9,6 +9,7 @@ import { CompanySettingsView } from './components/CompanySettingsView.tsx';
 import { CompanySetupScreen } from './components/CompanySetupScreen.tsx';
 import { CopyrightFooter } from './components/CopyrightNotice.tsx';
 import { DirectoriesView } from './components/DirectoriesView.tsx';
+import { MultiDestinationInput } from './components/MultiDestinationInput.tsx';
 import { OrdersArchiveView } from './components/OrdersArchiveView.tsx';
 import { TravelOrderDocument, type PrintableOrderData } from './components/TravelOrderDocument.tsx';
 import type { BootstrapData, CompanySettings, OrderDraft, TravelOrder } from './types.ts';
@@ -19,7 +20,8 @@ type ActiveView = 'builder' | 'archive' | 'directories' | 'company';
 function createEmptyDraft(): OrderDraft {
   return {
     salesperson_name: '',
-    destination_name: '',
+    destinations: [],
+    pending_destination: '',
     travel_date: getTodayIsoDate(),
     purpose: '',
     mileage_km: '',
@@ -87,6 +89,15 @@ export default function App() {
     [data?.destinations]
   );
 
+  const effectiveDestinations = useMemo(() => {
+    const list = [...draft.destinations];
+    const pending = draft.pending_destination.trim();
+    if (pending && !list.some((d) => d.toLowerCase() === pending.toLowerCase())) {
+      list.push(pending);
+    }
+    return list;
+  }, [draft.destinations, draft.pending_destination]);
+
   const activeDocumentData: PrintableOrderData = useMemo(() => {
     if (savedOrder) {
       return savedOrder;
@@ -100,12 +111,12 @@ export default function App() {
       responsible_person: data?.settings.responsible_person || '',
       salesperson_name: draft.salesperson_name,
       vehicle_plate: draft.vehicle_plate,
-      destination_name: draft.destination_name,
+      destination_name: effectiveDestinations.join(' → '),
       travel_date: draft.travel_date,
       purpose: draft.purpose,
       mileage_km: draft.mileage_km,
     };
-  }, [savedOrder, data, draft]);
+  }, [savedOrder, data, draft, effectiveDestinations]);
 
   function updateDraftField<K extends keyof OrderDraft>(field: K, value: OrderDraft[K]) {
     if (savedOrder) {
@@ -120,12 +131,12 @@ export default function App() {
 
     if (
       !draft.salesperson_name.trim() ||
-      !draft.destination_name.trim() ||
+      effectiveDestinations.length === 0 ||
       !draft.travel_date.trim() ||
       !draft.purpose.trim() ||
       !draft.vehicle_plate.trim()
     ) {
-      setFormError('Ве молиме пополнете ги сите задолжителни полиња.');
+      setFormError('Ве молиме пополнете ги сите задолжителни полиња (вклучувајќи барем едно место на патување).');
       return;
     }
 
@@ -136,7 +147,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           salesperson_name: draft.salesperson_name.trim(),
-          destination_name: draft.destination_name.trim(),
+          destinations: effectiveDestinations,
           travel_date: draft.travel_date,
           purpose: draft.purpose.trim(),
           mileage_km: draft.mileage_km.trim() === '' ? null : Number(draft.mileage_km),
@@ -150,6 +161,11 @@ export default function App() {
       }
       setData(json.bootstrap);
       setSavedOrder(json.order);
+      setDraft((prev) => ({
+        ...prev,
+        destinations: effectiveDestinations,
+        pending_destination: '',
+      }));
     } catch {
       setFormError('Не може да се воспостави врска со серверот.');
     } finally {
@@ -201,7 +217,10 @@ export default function App() {
     setFormError('');
     setDraft({
       salesperson_name: order.salesperson_name,
-      destination_name: order.destination_name,
+      destinations: order.destinations && order.destinations.length > 0
+        ? order.destinations
+        : [order.destination_name].filter(Boolean),
+      pending_destination: '',
       travel_date: getTodayIsoDate(),
       purpose: order.purpose,
       mileage_km: order.mileage_km !== null ? String(order.mileage_km) : '',
@@ -217,10 +236,21 @@ export default function App() {
   }) {
     setSavedOrder(null);
     setFormError('');
-    setDraft((prev) => ({
-      ...prev,
-      ...patch,
-    }));
+    setDraft((prev) => {
+      const nextDestinations = [...prev.destinations];
+      if (
+        patch.destination_name &&
+        !nextDestinations.some((d) => d.toLowerCase() === patch.destination_name!.toLowerCase())
+      ) {
+        nextDestinations.push(patch.destination_name);
+      }
+      return {
+        ...prev,
+        salesperson_name: patch.salesperson_name ?? prev.salesperson_name,
+        vehicle_plate: patch.vehicle_plate ?? prev.vehicle_plate,
+        destinations: nextDestinations,
+      };
+    });
     setActiveView('builder');
   }
 
@@ -395,14 +425,12 @@ export default function App() {
                     hint={salespersonOptions.length > 0 ? `${salespersonOptions.length} зачувани` : undefined}
                   />
 
-                  <ComboboxInput
-                    label="Место на патување"
-                    required
-                    value={draft.destination_name}
-                    onChange={(val) => updateDraftField('destination_name', val)}
+                  <MultiDestinationInput
+                    destinations={draft.destinations}
+                    pendingValue={draft.pending_destination}
+                    onPendingChange={(val) => updateDraftField('pending_destination', val)}
+                    onChangeDestinations={(next) => updateDraftField('destinations', next)}
                     options={destinationOptions}
-                    placeholder="На пр. Битола - Прилеп"
-                    hint={destinationOptions.length > 0 ? `${destinationOptions.length} зачувани` : undefined}
                   />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
