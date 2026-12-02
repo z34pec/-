@@ -7,6 +7,7 @@ interface MultiDestinationInputProps {
   pendingValue: string;
   onPendingChange: (value: string) => void;
   onChangeDestinations: (next: string[]) => void;
+  onPersistDestination?: (city: string) => Promise<void> | void;
   options: ComboboxOption[];
 }
 
@@ -15,6 +16,7 @@ export function MultiDestinationInput({
   pendingValue,
   onPendingChange,
   onChangeDestinations,
+  onPersistDestination,
   options,
 }: MultiDestinationInputProps) {
   const inputId = useId();
@@ -49,6 +51,12 @@ export function MultiDestinationInput({
     if (!clean) return;
     if (!selectedLower.has(clean.toLowerCase())) {
       onChangeDestinations([...destinations, clean]);
+    }
+    const alreadyInDirectory = options.some(
+      (opt) => opt.value.toLowerCase() === clean.toLowerCase()
+    );
+    if (!alreadyInDirectory && onPersistDestination) {
+      void onPersistDestination(clean);
     }
     onPendingChange('');
     setOpen(false);

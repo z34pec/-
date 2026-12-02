@@ -258,6 +258,24 @@ export default function App() {
     setData((prev) => (prev ? { ...prev, settings: updated } : prev));
   }
 
+  async function handlePersistDestination(city: string) {
+    try {
+      const res = await fetch('/api/destinations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: city }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.destinations)) {
+          setData((prev) => (prev ? { ...prev, destinations: json.destinations } : prev));
+        }
+      }
+    } catch {
+      // Fallback: city will also be saved when submitting the travel order
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center p-6">
@@ -430,6 +448,7 @@ export default function App() {
                     pendingValue={draft.pending_destination}
                     onPendingChange={(val) => updateDraftField('pending_destination', val)}
                     onChangeDestinations={(next) => updateDraftField('destinations', next)}
+                    onPersistDestination={handlePersistDestination}
                     options={destinationOptions}
                   />
 
